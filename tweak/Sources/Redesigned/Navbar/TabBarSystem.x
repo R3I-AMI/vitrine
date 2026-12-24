@@ -38,6 +38,26 @@ BOOL SGRSystemTabBarOn(void) {
     return sg_container != nil;
 }
 
+static UIImage *selectedImageOf(UITab *tab) {
+    SEL selector = NSSelectorFromString(@"selectedImage");
+    return [tab respondsToSelector:selector] ? ((id (*)(id, SEL))objc_msgSend)(tab, selector) : nil;
+}
+
+static void setSelectedImage(UITab *tab, UIImage *image) {
+    SEL selector = NSSelectorFromString(@"setSelectedImage:");
+    if ([tab respondsToSelector:selector]) ((void (*)(id, SEL, id))objc_msgSend)(tab, selector, image);
+}
+
+static NSString *prominentTabIdentifier(UITabBarController *container) {
+    SEL selector = NSSelectorFromString(@"prominentTabIdentifier");
+    return [container respondsToSelector:selector] ? ((id (*)(id, SEL))objc_msgSend)(container, selector) : nil;
+}
+
+static void setProminentTabIdentifier(UITabBarController *container, NSString *identifier) {
+    SEL selector = NSSelectorFromString(@"setProminentTabIdentifier:");
+    if ([container respondsToSelector:selector]) ((void (*)(id, SEL, id))objc_msgSend)(container, selector, identifier);
+}
+
 // Spotify makes the bar again for another login: nothing of the last one's holds for it.
 static void adopt(SGRNativeTabBarContainer *container) {
     if (container == sg_container) return;
@@ -87,7 +107,7 @@ static void rememberStock(NSArray<UITab *> *tabs) {
             objc_setAssociatedObject(tab, &kTitleKey, tab.title, OBJC_ASSOCIATION_COPY_NONATOMIC);
             objc_setAssociatedObject(tab, &kImageKey, [tab.image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             if (@available(iOS 26.1, *))
-                objc_setAssociatedObject(tab, &kSelectedImageKey, [tab.selectedImage imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                objc_setAssociatedObject(tab, &kSelectedImageKey, [selectedImageOf(tab) imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
         [order addObject:identOf(tab)];
     }
@@ -111,7 +131,7 @@ static void dress(UITab *tab, NSString *name, NSDictionary *entry) {
     // In their colors already: at the side of the screen UIKit gives the open tab no tint.
     UIColor *ink = SGRTabBarInk();
     tab.image = colored(SGRNavbarGlyph(entry, NO), ink ?: UIColor.whiteColor);
-    if (@available(iOS 26.1, *)) tab.selectedImage = colored(SGRNavbarGlyph(entry, YES), ink ?: SGRAccent());
+    if (@available(iOS 26.1, *)) setSelectedImage(tab, colored(SGRNavbarGlyph(entry, YES), ink ?: SGRAccent()));
 }
 
 static UITab *ownTab(NSDictionary *entry) {
@@ -192,7 +212,10 @@ void SGRRefreshSystemTabBar(void) {
     putTabs(container, tabs);
     UITab *open = container.selectedTab;
     if (!open || !hasPage(open) || ![tabs containsObject:open]) container.selectedTab = firstPage(tabs);
-    if (@available(iOS 27.0, *)) if (prominent != container.prominentTabIdentifier && ![prominent isEqualToString:container.prominentTabIdentifier]) container.prominentTabIdentifier = prominent;
+    if (@available(iOS 27.0, *)) {
+        NSString *current = prominentTabIdentifier(container);
+        if (prominent != current && ![prominent isEqualToString:current]) setProminentTabIdentifier(container, prominent);
+    }
     sg_applying = NO;
     [container.view setNeedsLayout];
 }
@@ -351,7 +374,7 @@ static void colorPlatters(UITabBarController *container) {
     dispatch_once(&once, ^{ SGRMigrateNavbarNames(); });
     adopt(self);
     if (!sg_stockTabs) rememberStock(self.tabs);
-    if (@available(iOS 27.0, *)) if (!sg_stockProminent) sg_stockProminent = self.prominentTabIdentifier;
+    if (@available(iOS 27.0, *)) if (!sg_stockProminent) sg_stockProminent = prominentTabIdentifier(self);
     __weak SGRNativeTabBarContainer *weakSelf = self;
     SGBarTabOpen = ^BOOL(NSString *ident) {
         SGRNativeTabBarContainer *container = weakSelf;
@@ -371,7 +394,7 @@ static void colorPlatters(UITabBarController *container) {
     SGRInkTabBar(self.tabBar);
     self.tabBar.unselectedItemTintColor = SGRTabBarInk() ?: UIColor.whiteColor;
     NSString *apart = nil;
-    if (@available(iOS 27.0, *)) apart = self.prominentTabIdentifier;
+    if (@available(iOS 27.0, *)) apart = prominentTabIdentifier(self);
     for (UITab *tab in self.tabs) {
         UIView *button = buttonOf(tab);
         if (!button) continue;
