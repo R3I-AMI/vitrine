@@ -1,6 +1,7 @@
 // Checks what Spotify's network delegate is handed for a lyrics request, and when (LyricsHook.x), without Spotify or
 // the network: the delegate class is a stand-in the hooks go on, its tasks are made here, and every source is answered
 // by key. Exits non-zero on the first wrong answer.
+#import "../lyrics-words/songs.h"
 #import <UIKit/UIKit.h>
 #import "Core/SGCore.h"
 #import "Shared/LyricsSources/LyricsSources.h"
@@ -19,6 +20,7 @@ NSString *const SGSpicyLyricsKey = @"spicylyrics";
 NSString *const SGImportedLRCKey = @"importedLRC";
 NSString *SGImportedLyricsLinkFor(NSString *track) { return nil; }
 NSString *SGSpicyLyricsStatus(void) { return nil; }
+NSString *SGL(NSString *english) { return english; }
 BOOL SGLocalFileIs(NSString *uri) { return NO; }
 NSDictionary<NSString *, id> *SGLocalFileInfo(NSString *uri) { return @{@"title": @"a", @"artist": @"b", @"seconds": @200}; }
 SPTPlayerTrack *SGKaraokeTrackFor(NSString *trackID) { return nil; }
@@ -28,6 +30,7 @@ UIViewController *SGTopController(void) { return nil; }
 void SGPresentDark(UIViewController *controller) {}
 SGModRow *SGStatActionRow(NSString *title, NSString *subtitle, NSString *(^value)(void), void (^action)(void)) { return nil; }
 void SGMusixmatchForget(NSString *trackID) {}
+BOOL SGMusixmatchQuiet(void) { return NO; }
 void SGSpicyLyricsForget(NSString *trackID) {}
 void SGAMLLForget(NSString *trackID) {}
 BOOL SGSpicyLyricsKeySet(void) { return NO; }
@@ -39,6 +42,7 @@ UIViewController *SGSourcesPageMake(NSString *title, NSString *note, NSArray<SGS
 @end
 void SGLyricsCacheRead(NSString *track, NSString *order, void (^done)(SGLyricsResult *result, BOOL expired)) { done(nil, NO); }
 void SGLyricsCacheSave(NSString *track, NSString *order, SGLyricsResult *result) {}
+void SGLyricsCacheAskLater(NSString *trackID, NSString *order, NSDate *date) {}
 void SGLyricsCacheDelete(NSString *track) {}
 void SGLyricsCacheReadPick(NSString *track, void (^done)(NSString *source, SGLyricsResult *result, BOOL expired, BOOL missing)) { done(nil, nil, NO, NO); }
 void SGLyricsCacheSavePick(NSString *track, NSString *source, SGLyricsResult *result, SGLyricsResult *asked) {}
@@ -47,7 +51,10 @@ void SGLyricsCacheDropPick(NSString *track) {}
 void SGLyricsCacheDropNone(NSString *track) {}
 void SGLyricsCacheSaveNone(NSString *track, NSString *order, SGLyricsResult *asked, BOOL leftToSpotify) {}
 static NSString *sg_saved;   // the page's text of the words saved last
+void SGLyricsCacheCutLines(NSString *track, NSArray<SGKaraokeLine *> *lines, NSRange range, SGLyricsResult *result) {}
 void SGLyricsCacheSaveWords(NSString *track, SGLyricsResult *result) { sg_saved = [result.texts componentsJoinedByString:@"/"]; }
+void SGLyricsCacheSaveSpaces(NSString *trackID, NSArray<SGKaraokeLine *> *lines, SGLyricsResult *result) {}
+void SGLyricsCacheSaveClean(NSString *trackID, NSArray<SGKaraokeLine *> *lines, SGLyricsResult *result) {}
 
 // The mod's own lyrics view: the lines it was given, as one text.
 static NSString *sg_view;
@@ -72,14 +79,17 @@ static NSString *const kStars = @"I keep the gr**n lamp/Walk along the wall", *c
 static BOOL sg_starred, sg_hold;
 static BOOL sg_plain;               // BiniLyrics has the text alone, untimed
 static BOOL sg_clearText;           // the page's text is clear where the lines have a star
+static BOOL sg_wrong;               // BiniLyrics has another song's words, NetEase the song's
 static NSTimeInterval sg_walk;      // how long BiniLyrics takes
 static NSUInteger sg_asks;
 static void (^sg_release)(void);
 static SGLyricsResult *result(NSString *said) {
     SGLyricsResult *result = [SGLyricsResult new];
     result.synced = YES;
-    result.starts = @[@1000, @2000];
     result.texts = [said componentsSeparatedByString:@"/"];
+    NSMutableArray<NSNumber *> *starts = [NSMutableArray array];
+    for (NSUInteger i = 0; i < result.texts.count; i++) [starts addObject:@(1000 * (i + 1))];
+    result.starts = starts;
     result.karaokeLines = SGKaraokeEstimatedLines(result.starts, result.texts);
     return result;
 }
@@ -87,7 +97,7 @@ static SGLyricsResult *result(NSString *said) {
 NONE(SGAMLLAsk) NONE(SGMusixmatchAsk) NONE(SGUnisonAsk) NONE(SGLrcLibAsk) NONE(SGLrcLibCopiesAsk) NONE(SGSpicyLyricsAsk) NONE(SGQQMusicAsk)
 NONE(SGKuGouAsk) NONE(SGPetitLyricsAsk) NONE(SGImportedLRCAsk) NONE(SGGeniusAsk)
 SGLyricsAsk SGBiniLyricsAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) {
-    SGLyricsResult *said = result(sg_starred ? kStars : kFull);
+    SGLyricsResult *said = result(sg_wrong ? [SGMadeUpOtherSong() componentsJoinedByString:@"/"] : sg_starred ? kStars : kFull);
     if (sg_plain) {
         said.synced = NO;
         said.karaokeLines = SGKaraokeStaticLines(said.texts);
@@ -98,6 +108,12 @@ SGLyricsAsk SGBiniLyricsAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResul
 };
 SGLyricsAsk SGNetEaseAsk = ^(SGLyricsQuery *query, void (^done)(SGLyricsResult *result)) {
     sg_asks++;
+    if (sg_wrong) {
+        SGLyricsResult *song = result([SGMadeUpSong() componentsJoinedByString:@"/"]);
+        if (sg_hold) sg_release = ^{ done(song); };
+        else done(song);
+        return;
+    }
     if (sg_hold) sg_release = ^{ done(result(kFull)); };
     else done(result(kFull));
 };
@@ -171,8 +187,12 @@ static void serve(SPTDataLoaderService *service, Task *task, NSInteger status) {
         sg_chose = choice;
     }];
     if (status != 200) return;
-    NSData *line = SGPBSerialize(@[SGPBVarint(1, sg_spotifyPlain ? 0 : 1000), SGPBString(2, @"Spotify's own")]);
-    [service URLSession:sg_session dataTask:as didReceiveData:SGPBSerialize(@[SGPBBytes(1, SGPBSerialize(@[SGPBVarint(1, sg_spotifyPlain ? 0 : 1), SGPBBytes(2, line)]))])];
+    NSMutableArray *fields = [NSMutableArray arrayWithObject:SGPBVarint(1, sg_spotifyPlain ? 0 : 1)];
+    NSInteger at = 0;
+    for (NSString *said in sg_wrong ? SGMadeUpSong() : @[@"Spotify's own"]) {
+        [fields addObject:SGPBBytes(2, SGPBSerialize(@[SGPBVarint(1, sg_spotifyPlain ? 0 : (at += 1000)), SGPBString(2, said)]))];
+    }
+    [service URLSession:sg_session dataTask:as didReceiveData:SGPBSerialize(@[SGPBBytes(1, SGPBSerialize(fields))])];
     [service URLSession:sg_session task:as didCompleteWithError:nil];
 }
 
@@ -363,6 +383,28 @@ int main(void) {
         serve(service, task(@"a8"), 200);
         turn(0.2);
         CHECK(service.ended && [service.page isEqualToString:kStars] && !sg_asks);
+
+        // The first source has another song's words: Spotify's page and the lyrics view get the next one's.
+        NSString *right = [SGMadeUpSong() componentsJoinedByString:@"/"], *other = [SGMadeUpOtherSong() componentsJoinedByString:@"/"];
+        sg_wrong = YES;
+        play(NO, NO);
+        service = [SPTDataLoaderService new];
+        serve(service, task(@"w1"), 200);
+        turn(0.3);
+        CHECK(service.ended && [service.page isEqualToString:right] && [sg_view isEqualToString:right] && [SGLyricsCreditFor(@"w1") isEqualToString:@"NetEase"]);
+        // They were shown before Spotify's reply, which puts its own up while the next source is out.
+        play(NO, YES);
+        SGLyricsFetch(@"w2", ^(SGLyricsResult *chain) { SGLyricsShow(@"w2", chain.provider, chain.karaokeLines); });
+        turn(0.1);
+        CHECK([sg_view isEqualToString:other]);
+        service = [SPTDataLoaderService new];
+        serve(service, task(@"w2"), 200);
+        turn(0.1);
+        CHECK([sg_view isEqualToString:right] && [SGLyricsCreditFor(@"w2") isEqualToString:@"Spotify"] && sg_release && !service.ended);
+        sg_release();
+        turn(0.3);
+        CHECK(service.ended && [service.page isEqualToString:right] && [SGLyricsCreditFor(@"w2") isEqualToString:@"NetEase"]);
+        sg_wrong = NO;
 
         // The DJ in a song's place (PlayerVoice.h) has the song's address, and says nothing of the song's lyrics.
         SPTPlayerTrack *song = [SPTPlayerTrack new];
