@@ -36,7 +36,7 @@ enum { SGDJKnownPercent = 40 };
 enum { SGDJLooks = 3 };   // mixes left out for one set before those not looked at yet stay out of it
 
 // What the listener did that a radio answers.
-typedef NS_ENUM(NSInteger, SGDJCause) { SGDJCauseNone, SGDJCauseQueued, SGDJCauseLiked };
+typedef NS_ENUM(NSInteger, SGDJCause) { SGDJCauseNone, SGDJCauseQueued, SGDJCauseLiked, SGDJCauseEnded };   // the last: their album or playlist is over
 
 @interface SGDJSource : NSObject
 + (instancetype)source:(NSString *)uri kind:(SGDJKind)kind;
@@ -63,6 +63,7 @@ typedef NS_ENUM(NSInteger, SGDJCause) { SGDJCauseNone, SGDJCauseQueued, SGDJCaus
 @property (nonatomic) NSInteger leaning;   // or more: 0 for one that is not meant, and else the higher the better it fits
 @property (nonatomic) SGDJCause cause;
 @property (nonatomic, copy) NSArray<NSString *> *following;   // of a request: what goes with it once its songs have played, the closest first
+@property (nonatomic, copy) NSArray<NSString *> *named;   // of a request: the songs that were asked for by their name or their album's
 @property (nonatomic) BOOL near;   // of a request: a radio that goes with it, and not songs that were asked for
 @end
 

@@ -26,7 +26,8 @@
 
 static char kStyledKey, kMainSearchDim;
 static __weak UIView *sg_searchField;
-static __weak UIView *sg_browseField, *sg_hostedBrowseField;
+static __weak UIView *sg_browseField;
+static __weak UIView *sg_hostedBrowseField;
 static CGFloat sg_browseOriginalAlpha;
 
 UIView *SGRLegacyBrowseSearchField(void) {
@@ -363,8 +364,9 @@ static char kSearchPillGlassKey, kSearchPillDimKey, kSearchPillFilmKey;
     [self bringSubviewToFront:_icon];
     [self bringSubviewToFront:_prompt];
     CGFloat height = CGRectGetHeight(self.bounds), width = CGRectGetWidth(self.bounds);
-    _icon.frame = CGRectMake(width < 100 ? (width-20)/2 : 14, (height - 20)/2, 20, 20);
-    _prompt.frame = CGRectMake(42, 0, MAX(0, width - 58), height);
+    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    _icon.frame = CGRectMake(width < 100 ? (width-20)/2 : rtl ? width-34 : 14, (height - 20)/2, 20, 20);
+    _prompt.frame = CGRectMake(rtl ? 16 : 42, 0, MAX(0, width - 58), height);
 }
 - (void)openSearch {
     UIView *source = self.source;

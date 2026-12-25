@@ -36,6 +36,9 @@ sheet is the player's, and that the sheet is in the mod's window under the app's
   nine (the first pays for UIKit's menu classes loading).
 - `rows`: More holds Go to album, the grayed-out Lyrics and Sleep timer (below the sheet's fold), not the rows
   the quick row has; picking Go to album taps Spotify's row and the sheet goes.
+- `lyrics`: the sheet has Spotify's switch for lyrics (item 29 on, 28 off): Lyrics Line comes into the open menu with the rows, More
+  leaves the row out, the next menu has Lyrics Line from the start, and picking it taps Spotify's row, once for
+  each state.
 - `chapters`, `nochapters`: the first menu of an episode, its Sleep Timer submenu opened before Spotify has said
   whether it has chapters: the submenu is up at once, End of Chapter comes into it with the answer (3 s) and sets the
   timer, or, the answer failing, no row and no loading row is left.
@@ -80,9 +83,12 @@ sheet is the player's, and that the sheet is in the mod's window under the app's
 - `pagepopup`: Voice language (item 0), a row the mod does not know, pushes a page: its rows open as a menu of their
   own, under its heading, with Back and the picked row checked, and the row is kept as one that opens a page; Back pops
   the page and opens the menu again; Voice language is then a submenu of the page's stored rows, opened at once, and
-  German picked from it fires Voice language on the hidden sheet and German on the page it opens.
+  German picked from it fires Voice language on the hidden sheet and German on the page it opens, and the stored rows
+  have the check on German for the next menu.
 - `sort`: a row of the mod's own in the sheet's header (as the playlist's Sort) is in More and fires.
 - `customize`: Customize Player, a row of the mod's own, runs once and the sheet goes. The sheet it opens is
   `harness/player`'s `customize`.
 - `wrapped`: Spotify presents a controller of its own that puts the sheet in only as it appears
   (NavigationUI_SheetImpl.ContainerViewController on the phone); More and a pick work the same.
+- `popover`: Spotify's sheet is a popover from its ⋯, as on an iPad and an open iPhone Duo: UIKit presents it in the window of
+  its source, so it has to get one there in the mod's window, or the open menu has it refused; More and a pick work the same.

@@ -32,7 +32,6 @@
 #import "Redesigned/Theme/PlayerSkin.h"
 #import "Core/SGLegacyGlass.h"
 #import "Redesigned/Navbar/Navbar.h"
-#import "Redesigned/Navbar/TabBarColor.h"
 
 @interface SPTBarOverlayPresentationTransition : NSObject
 - (id<UIViewControllerContextTransitioning>)transitioningContext;
@@ -300,7 +299,9 @@ static CGRect coverTarget(UIView *overlay) {
 }
 
 @implementation SGRPlayerMorph {
-    __weak UIView *_container, *_overlay, *_bar;
+    __weak UIView *_container;
+    __weak UIView *_overlay;
+    __weak UIView *_bar;
     UIView *_sheetHost, *_coverHost;
     UIView *_sheet;
     // The minimized transition grows a live glass surface that matches
@@ -323,7 +324,8 @@ static CGRect coverTarget(UIView *overlay) {
     // In a Jam (follow mode only): the mask on the stand-in or its picture, its strip part fading on the way open, and
     // a close's copy of the strip's glass, which fades by alpha.
     CALayer *_stripMask, *_stripPart;
-    __weak UIView *_masked, *_stripPane;
+    __weak UIView *_masked;
+    __weak UIView *_stripPane;
     CGFloat _stripPaneAlpha;
     CGRect _card, _barArtwork, _barRest, _spotifyFrame;
     CGFloat _cardRadius, _spotifyAlpha, _restY;
@@ -542,7 +544,10 @@ static CGRect coverTarget(UIView *overlay) {
             _miniDim = SGRDarkenGlass(_miniGlass, &kMorphCardDimKey, radius, 0.63);
         } else {
             _miniGlass = SGGlassFor(_sheet, &kMorphCardGlassKey);
-            SGRTintBarGlass(_miniGlass);
+            // As the bar's own pane is now, dimmed or not.
+            UIView *barPane = SGRNowPlayingBarGlassPane();
+            if ([barPane isKindOfClass:UIVisualEffectView.class] && ((UIVisualEffectView *)barPane).effect)
+                ((UIVisualEffectView *)_miniGlass).effect = ((UIVisualEffectView *)barPane).effect;
             _miniGlass.userInteractionEnabled = NO;
             _miniGlass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
             _miniGlass.frame = _sheet.bounds;

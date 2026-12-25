@@ -81,6 +81,7 @@ NSArray<NSDictionary *> *SGDJKeptOf(NSArray<SGDJSet *> *sets) {
         NSMutableDictionary *one = [@{@"songs": set.songs, @"source": set.source.uri, @"kind": @(set.source.kind), @"asked": @(set.asked), @"began": @(set.began)} mutableCopy];
         if (set.tasters) one[@"tasters"] = @YES;
         one[@"seed"] = set.source.seed;
+        one[@"named"] = [set.source.named filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF IN %@", set.songs]];
         one[@"from"] = set.source.from;
         one[@"account"] = set.account;
         one[@"reason"] = set.reason;
@@ -97,6 +98,7 @@ NSArray<SGDJSet *> *SGDJSetsIn(NSArray<NSDictionary *> *kept) {
         set.source = [SGDJSource source:one[@"source"] kind:[one[@"kind"] integerValue]];
         set.source.seed = one[@"seed"];
         set.source.from = one[@"from"];
+        set.source.named = one[@"named"];
         set.songs = one[@"songs"];
         set.asked = [one[@"asked"] boolValue];
         set.tasters = [one[@"tasters"] boolValue];
@@ -113,7 +115,7 @@ NSArray<SGDJSet *> *SGDJSetsIn(NSArray<NSDictionary *> *kept) {
 #pragma mark - A request
 
 NSDictionary *SGDJRequestKept(SGDJSource *request, NSSet<NSString *> *given, NSNumber *kind, NSString *without, NSString *account, double now) {
-    if (!account || !(request || kind)) return nil;
+    if (!account || !(request || kind || without)) return nil;
     enum { kKeptSongs = 100 };   // the closest: an evening has fewer, and Liked Songs can have thousands
     NSMutableDictionary *kept = [@{@"account": account, @"at": @(now)} mutableCopy];
     kept[@"without"] = without;
@@ -146,6 +148,7 @@ SGDJSource *SGDJRequestIn(NSDictionary *kept) {
     request.seedName = kept[@"seedName"];
     request.following = kept[@"following"];
     request.ordered = [kept[@"ordered"] boolValue];
+    if (request.ordered) request.named = request.tracks;
     request.near = [kept[@"near"] boolValue];
     return request;
 }

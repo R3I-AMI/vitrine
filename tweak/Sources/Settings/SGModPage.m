@@ -376,11 +376,7 @@ static NSAttributedString *titleWithCapsule(SGModRow *row, UITableView *table, B
 // when it has one, rounded like the cards and edged with a hairline so a dark color still shows on them.
 // The swatch is drawn into an image, past the accent hooks on layer backgrounds (see SGColorRGB).
 static UIView *valueView(SGModRow *row) {
-    UILabel *label = [UILabel new];
-    label.font = SGTitleFont();
-    label.textColor = SGGrey();
-    label.text = shownValue(row);
-    [label sizeToFit];
+    UILabel *label = SGValueLabel(shownValue(row));
     if (!row.swatch) return label;
     CGFloat side = 16, height = MAX(side, label.bounds.size.height);
     UIColor *fill = row.swatch();
@@ -1403,8 +1399,10 @@ BOOL SGModRowIsWaiting(SGModRow *row, NSArray<SGModSection *> *sections) {
     [cell setNeedsLayout];
 }
 
+// Nil past a section's rows: a subclass draws sections of its own over empty ones here (the Tab bar pages).
 - (SGModRow *)rowAt:(NSIndexPath *)path {
-    return _shown[(NSUInteger)path.section][(NSUInteger)path.row];
+    NSArray<SGModRow *> *rows = _shown[(NSUInteger)path.section];
+    return (NSUInteger)path.row < rows.count ? rows[(NSUInteger)path.row] : nil;
 }
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)table {

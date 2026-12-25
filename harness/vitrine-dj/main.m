@@ -3,6 +3,7 @@
 #import "queue.h"
 #import "match.h"
 #import "order.h"
+#import "phrases.h"
 #import "talk.h"
 #import "memory.h"
 #import "learn.h"
@@ -300,6 +301,10 @@ int main(int argc, const char **argv) {
         SGDJSource *bestOf = source(@"best", SGDJKindYear);
         bestOf.name = @"RapCaviar Presents: Best Hip-Hop Songs of 2026";
         NSMutableDictionary *said_ = [NSMutableDictionary dictionary];
+        SGDJSource *over = [SGDJSource source:SGDJStation(@"spotify:album:a") kind:SGDJKindRadio];
+        over.seed = @"spotify:album:a"; over.seedName = @"The Album"; over.cause = SGDJCauseEnded;
+        NSMutableDictionary *ended = [NSMutableDictionary dictionary];
+        CHECK(SGDJFactsOf(over, NO, @"spotify:track:a", nil, 2026, ended) == SGDJFactEnded && [SGDJFilled(SGDJReason(over, NO, ended), ended) isEqual:@"More like The Album"], "a set after an album that is over says which one that was");
         CHECK(SGDJFactsOf(bestOf, NO, @"spotify:track:a", nil, 2026, said_) == SGDJFactBest && [SGDJFilled(SGDJReason(bestOf, NO, said_), said_) isEqual:@"The best Hip-Hop songs of 2026"], "a set of them says what it is");
         NSUInteger bests = 0, both_ = 0;
         previous = nil;
@@ -623,6 +628,7 @@ int main(int argc, const char **argv) {
             return @{@"lyrics": @{@"syncType": sync, @"lines": @[@{@"words": @"♪", @"startTimeMs": @"0"}, @{@"words": @"Hello", @"startTimeMs": @"9320"}]}};
         };
         CHECK(SGDJSingingStart(lyrics(@"LINE_SYNCED")) == 9.32 && SGDJSingingStart(lyrics(@"UNSYNCED")) == -1 && SGDJSingingStart(@"404 NOT FOUND") == -1, "the singing starts at the first line with words");
+        CHECK(SGDJSingingStart(@{@"lyrics": @{@"syncType": @"LINE_SYNCED", @"lines": @[@{@"words": @"Hello", @"startTimeMs": NSNull.null}]}}) == -1, "and is not known when that line has no time");
         NSTimeZone *berlin = [NSTimeZone timeZoneWithName:@"Europe/Berlin"];
         double seven = 1798092000;   // 2026-12-24 07:00 in Berlin
         CHECK(SGDJSamePart(seven, seven + 3600, berlin) && !SGDJSamePart(seven, seven + 2 * 3600, berlin), "daylist is read again once its part of the day is over");
@@ -830,6 +836,7 @@ int main(int argc, const char **argv) {
         CHECK(others && !again, "after two skips %lu of them have something else that fits, never what was skipped", (unsigned long)others);
         CHECK(goOn, "%lu of them have other playlists to go on with", (unsigned long)goOn);
         CHECK(requests.count && right == requests.count, "%lu of %lu requests are understood", (unsigned long)right, (unsigned long)requests.count);
+        sFailed += DJPhraseChecks();
         sFailed += DJTalkChecks();
         sFailed += DJMemoryChecks();
         sFailed += DJLearnChecks();

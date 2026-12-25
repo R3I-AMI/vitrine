@@ -61,7 +61,8 @@ static UIVisualEffectView *copyPane(UIView *pane) {
     Class plain = NSClassFromString(@"UIGlassEffect");
     UIVisualEffect *effect = !platter ? ((UIVisualEffectView *)pane).effect
         : [plain respondsToSelector:@selector(effectWithStyle:)] ? [plain effectWithStyle:0] : SGGlassEffect();
-    if (platter && SGRTabBarGlassTint()) [effect setValue:SGRTabBarGlassTint() forKey:@"tintColor"];
+    UIColor *tint = platter ? SGRTabBarGlassTint(pane) : nil;
+    if (tint) [effect setValue:tint forKey:@"tintColor"];
     UIVisualEffectView *glass = [[UIVisualEffectView alloc] initWithEffect:effect];
     glass.userInteractionEnabled = NO;
     // The effect does not carry the appearance the pane was drawn in, dark for both bars, and the stand-in
@@ -389,10 +390,9 @@ static void backCompactSnapshots(id transition, id<UIViewControllerContextTransi
 }
 - (void)startInteractiveTransition:(id<UIViewControllerContextTransitioning>)context {
     %orig;
-    // Interactive NPV opens/cancels never pass through animateTransition:
-    // on every Spotify build. The snapshot must carry Legacy Glass *before*
-    // the finger reverses, otherwise only its avatar/title survive.
-    if (SGBelowiOS26()) backCompactSnapshots(self, context);
+    // A transition dragged by a finger never passes through animateTransition: on every Spotify build. Its stand-in
+    // needs the glass as well, or the card lands as an artwork and a title on nothing.
+    backCompactSnapshots(self, context);
 }
 %end
 

@@ -5,6 +5,7 @@
 #import "Shared/SponsorBlock/SGSponsorBlockContribute.h"
 #import "Shared/AutoMix/AutoMix.h"
 #import "Shared/Lossless/LosslessQuality.h"
+#import "Shared/SpotifyPrefs/SpotifyPrefs.h"
 #import "Shared/LyricsSources/LyricsSources.h"
 #import "Shared/LyricsTranslation/LyricsTranslation.h"
 
@@ -16,11 +17,9 @@
 #endif
 
 // Every key of the mod's is under one prefix, so a reset is a sweep of the defaults with the stock
-// marker of SGPrefs.h left behind; the hooks read them at launch, so it ends in a restart.
-static void resetAll(void) {
-    // Spotify's own settings that AutoMix and Lossless changed go back first, while the keys that hold them are there.
-    SGAutoMixApply(NO);
-    SGLosslessLowerQuality(NO);
+// marker of SGPrefs.h left behind; the hooks read them at launch, so it ends in a restart. Run last, or what saves at a
+// restart would put its keys back.
+static void sweep(void) {
     NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
     NSUInteger removed = 0;
     for (NSString *key in [store persistentDomainForName:NSBundle.mainBundle.bundleIdentifier].allKeys) {
@@ -30,7 +29,15 @@ static void resetAll(void) {
     }
     [store setBool:YES forKey:SGKeyStock];
     SGLog(@"reset: removed %lu keys", (unsigned long)removed);
-    SGRestartSpotify();
+}
+
+static void resetAll(void) {
+    // Spotify's own settings that AutoMix and Lossless changed go back first, while the keys that hold them are there.
+    dispatch_async(SGSpotifyPreferencesQueue(), ^{
+        SGAutoMixApply(NO);
+        SGLosslessQualityEnd();
+        dispatch_async(dispatch_get_main_queue(), ^{ SGRestartSpotifyAfter(^{ sweep(); }); });
+    });
 }
 
 static void confirmReset(void) {
@@ -100,7 +107,7 @@ UIViewController *SGAboutPage(void) {
             withSymbol(SGActionRow(@"Import settings", nil, ^{ SGImportSettings(); }), @"square.and.arrow.down"),
             withSymbol(SGStatActionRow(@"Share diagnostics", @"For a bug report: versions, ad counts, this launch's log and Spotify's config. Song names can show.",
                                        ^NSString *{ return SGPreparingDiagnostics() ? @"Preparing…" : nil; },
-                                       ^{ SGShareDiagnostics(^{ [weakPage readValues]; }); }), @"stethoscope"),
+                                       ^{ SGShareDiagnostics(weakPage, ^{ [weakPage readValues]; }); }), @"stethoscope"),
         ]),
         SGSection(nil, @[clearKeys, reset]),
     ] footer:nil];

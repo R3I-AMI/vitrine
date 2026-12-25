@@ -30,9 +30,6 @@
 // Apple Music's animated cover at the top of an album; on until switched off (AlbumSettings.m).
 #define SGRKeyAlbumMotion @"spotifyglass.redesign.album.motion"
 UIViewController *SGRAlbumSettingsPage(void);
-// AlbumHeader.x. The square cover with a CD of it slid out from behind; off until switched on. While on it wins over
-// Full bleed covers on an album's page.
-#define SGRKeyAlbumDisc @"spotifyglass.redesign.album.disc"
 
 // AlbumNote.m. What Apple Music writes about the album, and its genre before the kind in the header; on until switched off.
 #define SGRKeyAlbumNotes @"spotifyglass.redesign.album.notes"
@@ -138,9 +135,9 @@ BOOL SGRAlbumHasCover(NSString *albumID);
 // Decoded off the main thread; `done` runs on the main thread, with nil when there is no picture or it cannot be read, and
 // the video beside the picture, if there is one.
 void SGRAlbumLoadCover(NSString *albumID, void (^done)(UIImage *image, NSURL *clip));
-// The system photo picker; `done` gets the stored picture (Kit/SGRPhotoPick.h).
-void SGRAlbumPickCover(NSString *albumID, void (^done)(UIImage *image));
+// The system photo picker; `done` gets the stored picture, and an alert shows only while `asker` does (Kit/SGRPhotoPick.h).
+void SGRAlbumPickCover(NSString *albumID, UIView *asker, void (^done)(UIImage *image));
 // The system video picker; `done` gets the video's first frame and the stored copy (Kit/SGRPhotoPick.h).
-void SGRAlbumPickClip(NSString *albumID, void (^done)(UIImage *still, NSURL *clip));
+void SGRAlbumPickClip(NSString *albumID, UIView *asker, void (^done)(UIImage *still, NSURL *clip));
 // The picture and the video; a pick of them still being scaled is dropped.
 void SGRAlbumRemoveCover(NSString *albumID);
