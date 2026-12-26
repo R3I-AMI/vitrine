@@ -10,6 +10,7 @@
 #import "Redesigned/Navbar/TabBarColor.h"
 #import "Shared/Haptics/Haptics.h"
 #import "Shared/Navigation/TabItems.h"
+#import "Settings/SGMotion.h"
 
 #pragma mark - Spotify's classes, by the names the hooks look for
 
@@ -149,7 +150,7 @@ static __weak UIView *sgJamStrip;
     UIStackView *lines = [[UIStackView alloc] initWithArrangedSubviews:@[title, artist]];
     lines.axis = UILayoutConstraintAxisVertical;
     lines.frame = CGRectMake(56, 8, 200, 40);
-    [card addSubview:[NSProcessInfo.processInfo.arguments containsObject:@"marquee"] ? longPage(CGRectMake(56, 8, 180, 40)) : lines];
+    [card addSubview:[NSProcessInfo.processInfo.arguments containsObject:@"marquee"] || [NSProcessInfo.processInfo.arguments containsObject:@"under"] || [NSProcessInfo.processInfo.arguments containsObject:@"turns"] || [NSProcessInfo.processInfo.arguments containsObject:@"endless"] ? longPage(CGRectMake(56, 8, 180, 40)) : lines];
     UIButton *play = [UIButton systemButtonWithImage:[UIImage systemImageNamed:@"play.fill"] target:nil action:nil];
     play.tintColor = UIColor.whiteColor;
     play.frame = CGRectMake(330, 12, 32, 32);
@@ -779,6 +780,8 @@ static NSString *const kWatched[4] = {@"platter", @"glyph", @"split platter", @"
 #pragma mark - long lines in the bar
 
 extern void SGHarnessSetPaused(BOOL paused);
+extern void SGHarnessSetCovered(BOOL covered);
+extern void SGHarnessSetSong(NSString *uri);
 
 // The turn each of the bar's two lines was given, title first: NSNull for a line that has none.
 static NSArray *turnsIn(UIView *root) {
@@ -789,6 +792,8 @@ static NSArray *turnsIn(UIView *root) {
     for (UIView *sub in root.subviews) [turns addObjectsFromArray:turnsIn(sub)];
     return turns;
 }
+
+static BOOL sg_lowPower;   // what `endless` has the phone say
 
 static void checkTurns(SGHarnessChrome *chrome, NSString *moment, BOOL (^right)(NSArray *turns, CFTimeInterval now)) {
     NSArray *turns = turnsIn(chrome.npb);
@@ -1093,6 +1098,96 @@ static void after(double seconds, dispatch_block_t block) {
                 checkTurns(chrome, @"paused on the way, both lines go on", ^BOOL(NSArray *turns, CFTimeInterval now) { return together(turns) && [turns[0] beginTime] < now; });
             });
             after(last * 2 + 8, ^{ checkTurns(chrome, @"both are back, and stay", ^BOOL(NSArray *turns, CFTimeInterval now) { return still(turns); }); });
+        });
+    }
+    // `under`: the same lines while the song plays under the open player.
+    if ([mode isEqualToString:@"under"]) {
+        SGHarnessSetPaused(NO);
+        after(1.5, ^{
+            checkTurns(chrome, @"playing, both lines leave together", ^BOOL(NSArray *turns, CFTimeInterval now) { return together(turns) && [turns[0] beginTime] > now; });
+            SGHarnessSetCovered(YES);
+        });
+        after(6, ^{
+            checkTurns(chrome, @"under the player, neither line leaves", ^BOOL(NSArray *turns, CFTimeInterval now) { return still(turns); });
+            SGHarnessSetCovered(NO);
+        });
+        after(7, ^{ checkTurns(chrome, @"the player is gone, both leave together", ^BOOL(NSArray *turns, CFTimeInterval now) { return together(turns) && [turns[0] beginTime] > now; }); });
+    }
+    // `turns`: two turns, then rest. A layout pass starts no other; a new song, its lines the same, and the app coming to the front do.
+    if ([mode isEqualToString:@"turns"]) {
+        SGHarnessSetPaused(NO);
+        BOOL (^leaves)(NSArray *, CFTimeInterval) = ^BOOL(NSArray *turns, CFTimeInterval now) { return together(turns) && [turns[0] beginTime] > now; };
+        BOOL (^rests)(NSArray *, CFTimeInterval) = ^BOOL(NSArray *turns, CFTimeInterval now) { return still(turns); };
+        NSArray<UIView *> *(^lines)(void) = ^{
+            NSMutableArray *found = [NSMutableArray array];
+            void (^__block look)(UIView *) = ^(UIView *root) {
+                if ([NSStringFromClass(root.class) isEqualToString:@"SGMarqueeLabel"]) [found addObject:root];
+                for (UIView *sub in root.subviews) look(sub);
+            };
+            look(chrome.npb);
+            return found;
+        };
+        after(1.5, ^{ checkTurns(chrome, @"the first turn", leaves); });
+        after(15, ^{ checkTurns(chrome, @"the second turn", leaves); });
+        // One inside the other: two late timers can be let off together.
+        after(32, ^{
+            checkTurns(chrome, @"both rest after it", rests);
+            for (UIView *line in lines()) [line setNeedsLayout];
+            after(1, ^{
+                checkTurns(chrome, @"a layout pass starts none", rests);
+                SGHarnessSetSong(@"spotify:track:second");
+                after(1, ^{ checkTurns(chrome, @"a new song starts them", leaves); });
+                after(33, ^{
+                    checkTurns(chrome, @"both rest again", rests);
+                    [NSNotificationCenter.defaultCenter postNotificationName:UIApplicationWillEnterForegroundNotification object:UIApplication.sharedApplication];
+                    after(1, ^{ checkTurns(chrome, @"the app at the front starts them", leaves); });
+                });
+            });
+        });
+    }
+    // `endless`: the switches of Settings/SGMotion.h. Long titles go round without end, each line in its own time and also
+    // while the song is paused, until the switch is off; Low Power Mode stops them unless its own switch is on.
+    if ([mode isEqualToString:@"endless"]) {
+        void (^flip)(NSString *, BOOL) = ^(NSString *key, BOOL on) {
+            SGSetEnabled(key, on);
+            [NSNotificationCenter.defaultCenter postNotificationName:SGMotionChangedNotification object:nil];
+        };
+        void (^lowPower)(BOOL) = ^(BOOL on) {
+            sg_lowPower = on;
+            [NSNotificationCenter.defaultCenter postNotificationName:NSProcessInfoPowerStateDidChangeNotification object:nil];
+        };
+        // On the shared object's own class, which is a subclass with its own answer.
+        method_setImplementation(class_getInstanceMethod(object_getClass(NSProcessInfo.processInfo), @selector(isLowPowerModeEnabled)), imp_implementationWithBlock(^BOOL(id info) { return sg_lowPower; }));
+        BOOL (^leaves)(NSArray *, CFTimeInterval) = ^BOOL(NSArray *turns, CFTimeInterval now) { return together(turns) && [turns[0] beginTime] > now; };
+        BOOL (^rests)(NSArray *, CFTimeInterval) = ^BOOL(NSArray *turns, CFTimeInterval now) { return still(turns); };
+        BOOL (^both)(NSArray *, CFTimeInterval) = ^BOOL(NSArray *turns, CFTimeInterval now) { return turns[0] != NSNull.null && turns[1] != NSNull.null; };
+        SGSetEnabled(SGKeyMotionTitles, YES);
+        SGSetEnabled(SGKeyMotionLowPower, NO);
+        SGHarnessSetPaused(YES);
+        after(2, ^{ checkTurns(chrome, @"endless, both lines leave while paused", leaves); });
+        after(50, ^{
+            checkTurns(chrome, @"endless, both go on after their second turn, each in its own time", ^BOOL(NSArray *turns, CFTimeInterval now) { return both(turns, now) && !together(turns); });
+            flip(SGKeyMotionTitles, NO);
+            after(1, ^{
+                checkTurns(chrome, @"switched off while paused, both rest", rests);
+                SGHarnessSetPaused(NO);
+                after(1, ^{
+                    checkTurns(chrome, @"switched off and playing, both leave together", leaves);
+                    lowPower(YES);
+                    after(1, ^{
+                        checkTurns(chrome, @"Low Power Mode stops them", rests);
+                        flip(SGKeyMotionLowPower, YES);
+                        after(1, ^{
+                            checkTurns(chrome, @"its switch has them leave", leaves);
+                            flip(SGKeyMotionLowPower, NO);
+                            after(1, ^{
+                                checkTurns(chrome, @"and with it off they rest again", rests);
+                                lowPower(NO);
+                            });
+                        });
+                    });
+                });
+            });
         });
     }
     // `show=<rgb>`: that color (0xRRGGBB as a number) and nothing else, for a picture; with `mini`, minimized.

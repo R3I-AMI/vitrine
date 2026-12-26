@@ -23,6 +23,7 @@
 // its width, on its own pane.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRBackdropLuma.h"
+#import "Redesigned/Kit/SGRBridges.h"
 #import "Redesigned/Kit/SGRRestyle.h"
 #import "Redesigned/Kit/SGRRepaint.h"
 #import "Redesigned/Kit/SGRGlass.h"
@@ -69,7 +70,7 @@ BOOL SGRBarCompactByDefault(UIWindow *window) {
 }
 
 BOOL SGRIsBarCompact(UIWindow *window) {
-    return SGFlag(SGRKeyBarCompact, SGRBarCompactByDefault(window));
+    return SGRUIKitTabBarOn() || SGFlag(SGRKeyBarCompact, SGRBarCompactByDefault(window));   // UIKit's place is 48 pt high
 }
 
 // Compact 48pt card styling applies whenever Compact mini player is on, or when minimized into a compact sandwich.
@@ -732,7 +733,7 @@ static BOOL setEdges(UIView *bar, CGFloat left, CGFloat right) {
         return YES;
     }
     BOOL rtl = SGRIsRTL(superview);
-    if (rtl && !sg_wide) return NO;
+    if (rtl && !sg_wide && !SGRUIKitTabBarOn()) return NO;
     if (!sg_constants) sg_constants = [NSMapTable weakToStrongObjectsMapTable];
     NSUInteger held = 0;
     BOOL changed = NO;
@@ -818,14 +819,21 @@ static void refreshBarPlayGlyph(BOOL animated) {
 }
 
 static void barTextsFollowPlayer(void);
+static void barTextsScrollAgain(void);
 
 @interface SGRBarPlayWatcher : NSObject <SGPlayerStateObserver>
 @end
 
-@implementation SGRBarPlayWatcher
+@implementation SGRBarPlayWatcher {
+    NSString *_uri;
+}
 - (void)playerStateDidChange:(SPTPlayerState *)state {
     refreshBarPlayGlyph(YES);
     barTextsFollowPlayer();
+    // The next song's page may have been laid out long before, beside the bar's window, and had its turns there.
+    NSString *uri = SGURIString(state.track.URI);
+    if (uri && ![uri isEqualToString:_uri]) barTextsScrollAgain();
+    _uri = uri ?: _uri;
     [sg_barNextButton updateAvailability:YES];
 }
 - (void)barPlayTapped {
@@ -1336,6 +1344,7 @@ static UIColor *artistsInk(void) {
 @property (nonatomic, readonly) SGMarqueeLabel *title, *artists;
 @property (nonatomic) BOOL inRow;
 - (void)followPlayer;
+- (void)scrollAgain;
 @end
 
 @implementation SGRBarText
@@ -1357,10 +1366,15 @@ static UIColor *artistsInk(void) {
     return self;
 }
 
-// A line that scrolls keeps the screen drawing, so long ones stand still while the song does.
+// A line that scrolls keeps the screen drawing, so long ones stand still while the song does, and under the open player.
 - (void)followPlayer {
     SPTPlayerState *state = SGPlayerState();
-    _title.held = _artists.held = !state || state.isPaused;
+    _title.paused = _artists.paused = !state || state.isPaused;
+    _title.held = _artists.held = SGPlayerCovers(self.window);
+}
+
+- (void)scrollAgain {
+    [_title scrollAgain];   // and the artists with it
 }
 
 - (void)layoutSubviews {
@@ -1384,7 +1398,11 @@ static UIColor *artistsInk(void) {
         if (!CGRectEqualToRect(_title.frame, titleFrame)) _title.frame = titleFrame;
         if (!CGRectEqualToRect(_artists.frame, artistsFrame)) _artists.frame = artistsFrame;
         CGFloat artistsAlpha = two ? 1 : 0;
-        if (_artists.alpha != artistsAlpha) _artists.alpha = artistsAlpha;
+        if (_artists.alpha != artistsAlpha) {
+            _artists.alpha = artistsAlpha;
+            // It had its turns unseen in the tab bar's row.
+            if (two) [self scrollAgain];
+        }
         return;
     }
     static UIFont *compactTitleFont, *compactArtistsFont;
@@ -1442,6 +1460,10 @@ static NSHashTable<SGRBarText *> *sg_texts;
 
 static void barTextsFollowPlayer(void) {
     for (SGRBarText *text in sg_texts) [text followPlayer];
+}
+
+static void barTextsScrollAgain(void) {
+    for (SGRBarText *text in sg_texts) [text scrollAgain];
 }
 
 // The glass is dimmed for what is behind the lines in sight: as high as they are, and as wide as the pages' window, so a
@@ -1606,7 +1628,11 @@ static CGAffineTransform uninlineTransform(UIView *bar) {
     CGFloat dy = compactDy + sg_searchShiftY;
     UIView *view = bar.superview;
     CGRect tabs = SGRTabBarGlassBeside(view.superview);
-    if (!CGRectIsNull(tabs)) {
+    CGRect place = SGRUIKitTabBarOn() && !SGRUIKitTabBarMinimized() ? SGRUIKitAccessoryFrame(view.superview) : CGRectNull;
+    if (!CGRectIsNull(place)) {
+        CGRect track = CGRectIsNull(sg_trackFrame) ? bar.frame : sg_trackFrame;
+        dy = CGRectGetMidY(place) - (view.center.y - view.bounds.size.height / 2 + CGRectGetMidY(track));
+    } else if (!CGRectIsNull(tabs)) {
         // Beside the tab bar the card is level with it. A larger way is a card above the bar, or one of them on its way.
         CGRect track = CGRectIsNull(sg_trackFrame) ? bar.frame : sg_trackFrame;
         CGFloat level = CGRectGetMidY(tabs) - (view.center.y - view.bounds.size.height / 2 + CGRectGetMidY(track));
@@ -2166,6 +2192,7 @@ static void chromeLaidOut(void) {
     SGPlayerBarDrop = ^CGFloat { return SGRNowPlayingBarInlineShift(); };
     sg_barPlayWatcher = [SGRBarPlayWatcher new];
     SGAddPlayerStateObserver(sg_barPlayWatcher);
+    SGRObservePlayerTransition(sg_barPlayWatcher, nil, ^(id watcher) { barTextsFollowPlayer(); });
     SGRBarMotionStart();
     // Below iOS 26 only: the redesign's iOS 26 bar stays as it is on main.
     if (SGBelowiOS26()) {
