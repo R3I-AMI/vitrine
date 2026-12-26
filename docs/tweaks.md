@@ -2536,6 +2536,9 @@ check-settings.py, check-languages.py and check-mistakes.py) before every build.
 check-mistakes.py fails on six mistakes that were made here again and again, for cases that are not in scripts/known-mistakes.txt:
 an ivar read through nil, text that skips `SGL`, a layout that ignores right to left, a repeating timer that does not say why, an account's data kept without
 the account, and an SF Symbol newer than iOS 16.1 (on a Mac, from the list macOS keeps of them; Linux has none). check-change.py compares with main: it fails when that list has something new, and warns when a function changed in one of two copies only.
+tweak/Makefile's `SG_WARNINGS` are on for every build and stop none, since Xcodes differ in what they warn of. They are errors in check-sdk.sh and
+with `SG_STRICT=1`, which GitHub's Checks build with. check-nullable.py counts one more warning, `-Wnullable-to-nonnull-conversion`, for each file and fails when a file has
+more places than scripts/known-nullable.txt says.
 check-traps.sh fails on the known traps of AGENTS.md that a script can see in the source, Diagnostics/ left
 out: an observer on the main queue for a notification other than a UIApplication…Notification, a repeating
 NSTimer with no tolerance set within 15 lines or a repeating dispatch timer with no leeway, alloc/init sent
@@ -2738,7 +2741,7 @@ together) added from Files with the last tile, refused when their faces name mor
 each weight taken as the nearest face in those files, the default coming back when the files are gone. In the redesign the text of a row, 16 in Spotify's font, comes at Apple's 17 under any choice, and a one-line label that Spotify squeezes to the height of the badge beside it draws past its box (`Kit/SGRLabelRoom.x`). The faces are made
 from the files and never by name, since a file can carry a name of Spotify's (its old Circular), a name iOS has, or none.
 A file with a name of Spotify's is not registered with iOS: Spotify registers its own later and ends the app when the name is taken.
-`harness/fonts/check.sh` runs the hooks on such files. A long press on the family's tile offers Delete (`SGModRow.canDelete`). The note under the card says what a file must be. An import from before families (one file under
+`harness/fonts/check.sh` runs the hooks on such files. `harness/fonts/styles.sh` lays out every player style with each kind of font: a font of the listener's own has none of the system's designs, so `fontDescriptorWithDesign:` answers nil for it. A long press on the family's tile offers Delete (`SGModRow.canDelete`). The note under the card says what a file must be. An import from before families (one file under
 spotifyglass.font.file) moves to spotifyglass.font.files and the family name on first use. Then come the App icon, a strip of the icons the IPA carries that scrolls sideways, each over its name (`SGModRow.iconPictures`), which applies at once, and AI badges. Everything else above the last section applies after a restart.
 
 The last section, Motion, is for those who want back what speed changes made calmer. Its switches are off until switched on and apply at once (`SGMotionRow`, Settings/SGMotion.h): Keep long titles scrolling (`spotifyglass.motion.titles`: without end and
