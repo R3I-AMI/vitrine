@@ -146,7 +146,9 @@ Shared:
                   runtime signatures match. Checked by harness/radio-modes/; its README records device evidence.
     SponsorBlock/ skipping sponsored segments and filler in podcasts via the community API (sponsor.ajay.app),
                   observed through PlayerState.x and skipped via SPTPlayer/SGKaraokeSeek, with an undo toast
-                  (SGSponsorBlockToast.m) and category settings. The server is asked once an episode and launch. Its answer is saved
+                  (SGSponsorBlockToast.m) and category settings. The banner is dimmed as the tab bar is over something bright
+                  (SGKeepGlassReadable, Core/SGBackdropLuma.h, as the mod's notes are). While VoiceOver or Switch Control runs it
+                  does not go by itself, and the Undo banner has the Skip prompt's close button then. The server is asked once an episode and launch. Its answer is saved
                   (SGCatalogStore.h, 30 days, per server and categories): the next play skips by it until the server has
                   answered, and when it cannot be reached, so an episode started online skips offline too. Ported from EeveeSpotify Reincarnated (GPL-3.0).
                   Submit and vote (`spotifyglass.sponsorblock.contribute`, off) adds a SponsorBlock sheet to the
@@ -1268,7 +1270,7 @@ Redesigned:
                   rides above it at its width (harness/tabbar/, jam). Another hat on the bar keeps the card above the tab bar.
                   While something bright is behind a pane, its glass is darkened by SGRBarDim, 45%, so that the artists' line
                   reads over a white cover (UIKit's luminance trackers under the pane, for the card a row of them close around its
-                  two lines, so one cover there is enough, Kit/SGRBackdropLuma.m; always darkened where UIKit has none): at 82% white
+                  two lines, so one cover there is enough, Core/SGBackdropLuma.m; always darkened where UIKit has none): at 82% white
                   it has 5:1 there, against 1.8:1 at 65% on the system's own glass (9.2.10, iOS 27); with Clear glass or Increase
                   Contrast it is 90% white. From iOS 26 the dark is the
                   glass's own tint (SGRBarTint, Navbar/TabBarColor.m), the same in the card, the Jam strip, the tab bar, the search
@@ -1302,6 +1304,14 @@ Redesigned:
                   On an iPad and an open iPhone Duo Spotify's sheets are popovers. UIKit presents a popover in the window of its
                   source view, so a sheet that goes up in another window gets the ⋯ as its source there (the hook on
                   NavigationUI_SheetImpl's TransitionController). On iPadOS 18 and older this is not done.
+                  Spotify's sheets that only pick one value are menus too (SGRChoiceMenu.x): the library's sort, a playlist's
+                  and Liked Songs' sort from iOS 26, and a show's sort and filter. The sheet comes up unseen, its rows are
+                  read off it and a pick is made on it; a sheet that does not read, or a menu that does not come up, shows the
+                  sheet (`redesign choice menu:` in the log). From iOS 26 the menu's button sits in a window of the mod's over
+                  the app: UIKit presents a menu from its button's controller, and the sheet's is busy until its slide is over,
+                  which held the menu back by half a second (iOS 27.0). That window also keeps a second quick tap from the page
+                  behind, and a pick counts only 0.5 s after the menu, as under the ⋯. A page sheet also dims
+                  the page under it from inside that page, so that dimming is masked while the menu is up.
     Player/       the redesigned full screen player (Player.h lists its files); its more button opens the system
                   menu (ContextMenu/), Spotify's rows and then Speed, Pitch & Reverb, which opens the sliders and
                   Pitch follows speed in a popover from the ⋯ (SpeedPitchMenu.x; below iOS 26 its background is the ⋯ menu's
@@ -1467,7 +1477,7 @@ Redesigned:
                   only as high as its parts for the cards to follow. In the player, with Hide the controls set to
                   Everything, everything else -- the header row, the thumbnail, the title row and the controls --
                   fades a few seconds after the last touch and the lines take the whole safe area until a tap where
-                  the rest was or a scroll back; set
+                  the rest was or a scroll back, and stays while VoiceOver or Switch Control runs; set
                   to Keep the title, only the controls under the title row and the lyrics' own button fade and the
                   lines grow down into their room): lines sung over each other lit together, the stack moving on
                   once the first is sung out (under Reduce Motion the old place fades into the new one, and no word lifts); an
@@ -1559,7 +1569,10 @@ Redesigned:
                   search field in the tab bar, a dock takes Spotify's field and Cancel in and draws the only glass: it clears
                   the field's own (on 9.2.10 the field is a glass view, on 9.1.90 it holds a pane) and hides Cancel through
                   alpha, since glass under a layer brought back from opacity 0 is not drawn again. The Library's and the
-                  playlist's dock (Kit/SGRSearchDock.m) hides the field's glass the same way. The results'
+                  playlist's dock (Kit/SGRSearchDock.m) hides the field's glass the same way. The dock adds to a list's bottom
+                  inset only what it needs above the safe area, which holds the mini player's or the keyboard's room, and works
+                  it out again when that changes (adjustedContentInsetDidChange). The filter chips move up only by
+                  what the header still keeps for the field's row: nothing on 9.1.90 and 9.2.10, whose stack closes it. The results'
                   section headings have the 22 pt of the other pages, and "More releases" the page's margin (SearchResults.x).
                   The covers of the recents, the page typed into and the results page have the Kit's continuous corners, a
                   row's at the thumbnail radius and a carousel card's at the release cover's, and an artist's stays a
@@ -1931,7 +1944,8 @@ The code is in `Shared/VitrineDJ/`:
 | `SGDJWriting.swift` | has Apple's on-device model word an introduction |
 | `SGDJShow.m` | decides when a set is made, when it plays, and when its introduction is said |
 | `SGDJMemory.m` | keeps the lines that were said, the last sets, what the listener wants more or less of, and the nights that were not theirs. Property lists and Foundation only |
-| `SGDJNotebook.m` | the file of what was played, skipped, liked, hidden and added to a playlist. Foundation only |
+| `SGDJNotebook.m` | the file of what was played, skipped, liked, hidden and added to a playlist, and the file of what those songs are. Foundation only |
+| `SGDJSong.m` | reads what Spotify says of a song, and keeps it as a line. Foundation only |
 | `SGDJTaste.m` | makes scores of that file. Foundation only |
 | `SGDJLearning.m`, `SGDJLearnedPage.m` | keep both at hand, and show them to the listener |
 | `SGDJTalk.m` | tells whether an introduction fits over the start of a song, and when it ends |
@@ -1941,7 +1955,7 @@ The code is in `Shared/VitrineDJ/`:
 | `DJLabels.x` | writes the player's heading with its menu, and the greeting on the DJ button's sheet |
 | `RegionDialog.x` | closes Spotify's "DJ is not available in your country" |
 
-`harness/vitrine-dj/` checks picking, the queue's order, requests, sentences, what is remembered, when the voice starts and stops, match files and messages on the Mac.
+`harness/vitrine-dj/` checks picking, the queue's order, requests, sentences, what is remembered, when the voice starts and stops, match files and messages on the Mac. Its `replay` command judges what the DJ learns by on a history file.
 
 ### Words by an AI
 
@@ -1958,28 +1972,76 @@ the request, which was never sent; Spotify's answer to it was not seen.
 
 ### What the DJ learns
 
-The DJ writes one line for each song of its own when it ends or is left, in `Application Support/Vitrine/DJ-<account>.tsv`: the song and its artist, the playlist and the kind of set it came from, how far it played, how it ended, how many songs had played by themselves
-since the listener last touched anything, and the kind of output, such as `CarAudio`. It also writes a line for a like or unlike, a song hidden or shown again, a song added to a playlist or removed from one, a song queued during a session, and a play of a song that the DJ once played and
-the listener now started. From the order of a song's lines one can read whether it came back, and whether the listener then played it. The file keeps the last 10,000 lines, is not in the iPhone's backup, and never has the words of a request. Nothing is written
-while Learn from what I play is off, or on a night that was not the listener's.
+While Vitrine DJ is on, it writes one line for each song that plays, when it ends or is left, in `Application Support/Vitrine/DJ-<account>.tsv`: the DJ's own (`p`), those the listener queued in a session (`q`), those they played without the DJ (`o` when the DJ had played the song once, else `e`), and Autoplay's (`r`). Nothing is learned from `e` and `r`: in a simulation, the listener's own songs made the guesses about the DJ's worse, also with a score of their own to start from. It also writes a line
+for a like or unlike, a song hidden or shown again, and a song added to a playlist or removed from one. The scores below use a part of a line. The rest is there because a better model can only learn from what was written down. The file keeps the last 20,000 lines. When it is longer, the oldest of `o`, `e` and `r` go first, as long as there are more than 5,000 of them, so that much music played without the DJ does not push out what it learned from. Nothing is written while Learn from what I play is off, or on a night
+that was not the listener's, and nothing in a Jam.
 
+- **A line of a song that played** has, in this order: the letter, when it ended, the song, its artist and the artist's name, the playlist and its name, the kind of set, its place in the set, seconds heard, its length, how it ended, how many songs had played by themselves since the listener last touched anything, whether it was asked for, the kind of
+  output (`CarAudio`; `Connect` for another device), the playlist it played from or was added to, its traits, and the title of a hidden song. Since 2026-12-26 also: minutes ahead of UTC, seconds from its start to its end with pauses, the kind of list it played from, how it came (by itself, after a skip, with Back, from another list), letters for shuffle,
+  repeat, a sleep timer, no skips allowed, Spotify on the screen, another speed and the DJ speaking at the song (`w`), seconds moved ahead and back, how often it started over, how likely the DJ was to pick it with what it thought of it then, and why it was cut off. New fields go at the end, so older versions read newer lines. The song before is the one whose line ends when this one starts.
+- **Finished, skipped or cut off.** A song that Back, other music, the X, another device or a pause of more than 30 minutes ended is neither finished nor skipped, and neither is the one that plays when Spotify closes. It is written down as cut off, with why and the seconds heard, and nothing is learned from it. When iOS ends Spotify in the background it tells nobody, so
+  that song has no line until it plays on, and then only for the rest of it.
+- **How likely a pick was** (`SGDJChances` and `SGDJDrawn` in `SGDJSets.m`) is the chance of the set's source times that of the song in it, with how many there were of each. Without it a history can only say how the picks went that this DJ made. With it, it can say how another way of picking would do. It is 0 for requests and for songs that came by a rule. Beside it are the chance that the DJ gave the song to play to its end, how much likelier it made it by its sound, late in the evening with what the hour adds, the version of the picking rules (`SGDJRules`), and whether it was known then what the song is. An artist who mostly stays out lowers the chance to a quarter. All of it comes from `SGDJDraw`, which also draws the songs, so what is written down is what they were drawn by. The first song of a set that was drawn again ("The songs are chosen last" below) keeps what was written down when it was drawn. For the others it is the chance to come beside that first song, by what the DJ thought at the second draw. How this session went is in the worth, not in the chance to play to its end.
+- **What a set was chosen from** is a line of its own (`c`) before the songs of each set that the DJ picked by chance, written when its first song plays. After the source and the kind of set it has the version of the rules, the chance of the source, among how many, and how many songs it had, then every song that was looked at, 15 at most: `+` for one in the set, `*` for its first song when the others were drawn again, `.` for one that was not drawn, `?` for one whose artist mostly stays out and did so this time, `!` for one whose artist is blocked or left out or that came in another way before the second draw, each with its worth in hundredths, or nothing when Spotify had not said what the song is. That is about 80 bytes for each of the DJ's songs. Nothing is learned from it yet. Older versions read past it.
+- **What a song is** is in `DJ-<account>-songs.tsv`, one line for each song of the history, 6,000 at most: tempo, key, each of Spotify's words with its weight and what sort of word it is, all artists, album, release date, length, popularity, explicit, language, version ("Live", "Remastered") and ISRC. It has no title. It comes with the request for the set. For
+  songs that the listener played themselves, the DJ asks for up to 50 at once: after 20 more songs without it, or when a set is picked, once an hour at most. A failed request waits for its next turn. When a song plays again after 30 days it is asked again. Spotify has no number for energy, danceability or the strength of the beat, so there is none here.
+- **Never written down:** the words of a request, where the listener is, the volume, a user's name in the address of a list, who else listens, and any song of a Jam. The kind of output is written down, so a car's sound system is there as that. Neither file is in the iPhone's backup. "Forget everything" erases both.
 - **Each account has its own.** `<account>` is a part of the hash of its name, never the name. What the listener said on the page, "More like this" and "Less like this" are stored by account too, in `spotifyglass.vitrineDJ.memory`, which no backup carries. While Spotify has not said who is signed in, nothing is
   learned. "Forget everything" erases only the account that is signed in. Scores and taps of older versions go to the first account seen after the update. Shared by all accounts are the last 300 songs, the nights that were not the listener's, and Listening stats, from which the DJ takes the most played songs.
 - **Likes, hidden songs and playlists** are read in Spotify's calls to its own core, `SPTEsperantoCosmosTransport callSingle:`: `CollectionService` (Add, Remove, Ban, Unban, BanGlobal, UnbanGlobal, BanInPlayContext, UnbanInPlayContext) and `PlaylistService` (Modify). The call goes on unchanged.
   The clients of both services in the 9.1.90 and 9.2.10 binaries use that door. The button itself was not tapped in a test. The log says `vitrine dj: 1 songs with the letter l` for a like. When Spotify does not say within 20 s what the song is, as without a connection, the like counts for the song and, when it plays, its artist. More than 10 songs at once are not learned from.
 - **The scores** (`SGDJTaste.m`) guess the chance that a song plays to its end. There is one for the listener, and one for each kind, playlist and artist. A few songs move a score little, and it goes back to nothing with time: by half in 45 days for a playlist, 90 for a kind and 180 for an artist. They are
   worked out from the file at launch and never stored. The numbers come from a simulation, not from real listeners.
+  `chanceOf:` turns their sum into an honest chance, by two more scores that learn from how every song ended: by themselves the scores think too well of all songs, as they count a quick or a late skip for little.
 - **A refused song** (the X, see [Not this song](#not-this-song)) is written down as a hidden song. The DJ does not pick it again for that account. It says about twice as much against its artist as a skip, and a little more against its traits: in the harness an artist's radio came half as often after one refused song,
   and three quarters as often after one skip. One refused song leaves no artist out, and refusing the same song twice counts once. A request for the song by its name, or for its album, still plays it. When the file drops its oldest lines, it keeps those that say which songs are hidden, up to 1,000.
 - **Spotify's own X** ("Don't play this", beside the add button while Spotify plays songs it recommends) teaches the same, by the same rules, for somebody who has used the DJ. Spotify's action runs first and unchanged. The X either bans the song in the collection service, which the DJ reads as above, or tells
   Smart Shuffle (`handleNegativeSignalForRecommendationWithID:uri:inContext:andCompletion:`), which `VitrineDJ.x` listens to. Both ways were read from the 9.1.90 binary, and the class and the selector are in 9.2.10 too. The X itself was never tapped in a test, as it changes the account's recommendations.
 - **What a song sounds like** (`traits` in `SGDJOrder.m`) has scores too, so that the DJ finds calm songs by artists the listener never played. A song has four traits at most: a genre, calm or energetic, one feeling (happy, sad, dark or romantic) and a pace (slow, medium or fast). They come from Spotify's words
   for the song (metadata kind 6) and its tempo (222), and only from words of a short list. Words that Spotify says of many a hit, such as "children's music", are not in it. 80 beats a minute can be 160, so "slow" or "fast" decides the pace, and the tempo alone only says "medium". The key is not learned.
-  The traits of a song share what it says: together they count as much as the kind of set does, and a like is split among them. They go back by half in 90 days. The history file has them in its last column, and lines from before it had one count for the artist. They come with the request for the set. For songs that were not looked up then, the DJ asks when one of them plays. A like of a song that is not known asks for that song.
-- **A skip** counts by its time: 0.3 in the first 15 s, which mostly means "not now", 1 until half of the song, and 0.1 after it. Back, other music and the DJ button say nothing. Neither does a song that ends after three others without a touch: nobody may be listening. In a set that was asked for, a skip counts for
+  The traits of a song share what it says: together they count as much as the kind of set does, and a like is split among them. They go back by half in 90 days. The history file has them in a column of their own, and lines from before it had one count for the artist. They come with the request for the set. For a set that was not looked up then, the DJ asks when a song of it plays. A like of a song that is not known asks for that song.
+- **A skip** counts by its time: 0.3 in the first 15 s, which mostly means "not now", 1 until half of the song, and 0.1 after it. Back, other music and the DJ button say nothing. In a set that was asked for, a skip counts for
   nothing, and a song heard to its end for half, for its artist and its traits alone.
-- **What comes of the traits:** once one is learned, the DJ looks at 14 songs of the source and draws the set from them. A song is up to 3 times as likely as the middle of those 14, or a third as likely, so every sound still comes. A source is as much likelier as its songs were on average when they were last looked at.
-  Kinds and their turns do not change by it, and neither does what the listener asks for. In a simulation, with made-up listeners who prefer calm songs, 45 % of their songs were calm instead of 36 %, and 50 % instead of 38 % of those by artists they had not known. Listeners without such a taste kept their share.
+- **An empty room:** a song that ends after three others without a touch may have had no listener, so it waits. A skip, a pause, a move in the song, a like or anything else the listener does then shows that they are there, and the songs of the last hour before it count. When nothing was touched for about an hour and three quarters or longer, none does. Those songs never counted before 2026-12-27, while each skip did, so the DJ thought too badly of all songs. In a simulation (`rooms` in the harness) a listener who hears 69 % of the songs to their end was given 62 % by the old rule and 69 % by this one, and one who hears 88 % was given 75 % and 85 %. When they went out for two to five hours in every second session, about 50 of 1,600 songs that played to nobody were learned from, by the old rule as by this one: the first three after they left. A shorter time away cannot be told from listening. The history is learned from anew at each launch, so older lines count by the new rule too.
+- **An end that says nothing:** a song that ended while Spotify allowed no skip, and one that the listener moved to the end of and heard less than half of.
+- **Tempo, years, language, and how many people play a song** are scored too (`numbers` in `SGDJSong.h`), each for less than half of what an artist counts. A tempo and its double are the same, and a year or tempo between two points counts for both. An old song on a new edition keeps its old year when its ISRC has it. They come from the lookup that a set needs anyway.
+- **What the listener likes** has a score of its own for each artist: a like, an add to a playlist, playing a song again, or playing one by themselves that the DJ had played before. An unlike takes back what its like did. No like says a little against the artist, but not after a familiar song, which can be liked already.
+- **What a song is worth** (`worthOf:`) is not its chance to play to its end, or the DJ would play the same safe songs for ever. It adds the traits, the numbers, how often the artist's songs are finished, the artist's likes when the DJ did not play the song yet, a little for artists and sounds that few songs told the DJ about, and how this session goes. An artist whose songs are finished comes more often with songs that did not play yet, not with the same ones. It chooses among the songs of one source only. The chance and the worth are both saved with the pick.
+- **How this session goes** (`moodAt:` in `SGDJTaste.m`): the last 20 songs of the DJ's say what the listener is in the mood for, played to their end or skipped, each measured against the chance that the lasting scores give it. It is about sounds, the feeling and the
+  tempo, not years, languages or popularity. One skip changes less than one song of the next set. A song counts half after ten others, and all of it is over after an hour without a song that counts. The same songs count as for the lasting scores: none that was
+  asked for, none of a search, and none that may have played to an empty room. What the listener said about a sound goes first. It is worked out from those songs each time, kept in memory only, and changes no lasting score and no guess.
+- **What comes of it for songs:** once a trait is learned, the DJ looks at 14 songs of the source and draws the set from them. A song is up to 3 times as likely as the middle of those 14, or a third as likely, so every sound still comes. A source is as much likelier as its songs were by their traits, their numbers and this session, on average, when they were last looked at.
+  Kinds and their turns do not change by it, and neither does what the listener asks for.
+- **What that brought in a simulation,** against the way 1.0.0-beta.30 picks, with what the DJ learns the same for both, over 1,000 songs each for 600 made-up listeners of each sort (the error of a difference is 0.05 to 0.06 for skips, 0.08 for new artists, 0.05 for repeats and 0.11 for likes):
+
+  | Listeners | Skips in 100 songs | Likes in 1,000 | New artists in 100 songs | Repeats in 100 songs |
+  |---|---|---|---|---|
+  | care about tempo, years, language or popularity | 34.82, now 33.97 | 41.5, now 42.6 | 39.91, now 40.13 | 6.67, now 6.16 |
+  | care about none of them | 32.85, now 32.64 | 42.7, now 43.6 | 39.93, now 39.94 | 6.57, now 6.13 |
+  | in another mood every 14 songs | 35.71, now 35.50 | 40.8, now 41.7 | 40.21, now 40.29 | 6.46, now 6.02 |
+  | in another mood every 3 songs | 35.56, now 35.46 | 41.0, now 41.6 | 40.06, now 40.39 | 6.48, now 6.01 |
+  | in another mood each session | 35.74, now 35.51 | 40.7, now 41.6 | 40.16, now 40.27 | 6.49, now 6.00 |
+
+  How much each part counts was chosen on other made-up listeners than these. No real history was there to judge by.
+- **What this session's songs and the second draw brought in a simulation,** against the DJ of before them, over 1,000 songs each for 200 made-up listeners of each sort that the settings were not chosen on (the error of a difference is 0.07 to 0.11 for skips and 0.11 to 0.14 for new artists):
+
+  | Listeners | Skips in 100 songs | New artists in 100 songs | Repeats in 100 songs |
+  |---|---|---|---|
+  | in one mood each session | 35.08, now 34.82 | 40.31, now 40.46 | 5.98, now 6.07 |
+  | the same, who skip a lot | 59.55, now 59.11 | 40.55, now 40.50 | 6.10, now 6.18 |
+  | the same, who leave the DJ playing to an empty room in every second session | 35.42, now 35.11 | 40.39, now 40.34 | 8.40, now 8.38 |
+  | in another mood every 40 songs | 34.93, now 34.61 | 40.30, now 40.38 | 6.15, now 6.14 |
+  | in another mood every 14 songs | 35.24, now 35.10 | 40.39, now 40.43 | 6.06, now 6.02 |
+  | in moods of any length, 8 songs on average | 35.13, now 35.16 | 40.38, now 40.43 | 6.00, now 6.07 |
+  | in another mood every 3 songs | 35.14, now 35.10 | 40.27, now 40.43 | 6.06, now 6.18 |
+  | always in the same | 32.46, now 32.31 | 40.25, now 40.30 | 6.09, now 6.12 |
+  | always in the same, who skip a lot | 59.14, now 59.18 | 40.54, now 40.52 | 6.15, now 6.20 |
+  | care about tempo, years, language or popularity | 33.27, now 33.23 | 40.26, now 40.21 | 6.21, now 6.26 |
+
+  So it helps with a mood that lasts for 40 songs or a session, and does nothing for or against a shorter one. The number of different genres stays the same. A set has as many songs here as on the phone. In the table above it has seven.
+  A DJ that knew the mood itself would have 3.3 skips fewer in 100 (`knows=1`, error 0.14): twenty songs say little about a mood. Each half was tried without the other and with smaller steps, and brought nothing that was clear of the error. Choosing at the start of the last song, or after it, was not clearly better than when three are left, and the queue would run empty for a listener who skips.
+- **Tried and left out:** a radio of the song that is most like the others that were heard in the session, in place of the last one, changed nothing (2,500 listeners). Likes that count for genres, for songs that had played or for whole sources brought fewer skips and more likes, but more songs again and fewer genres.
+  Whether a song is explicit, its length, its key and its version are saved but not used: they helped made-up listeners who care about them, and nothing says yet how many people do.
 - **What comes of it:** a kind that is skipped keeps 3 of 10 turns at least, new music 5 of 10. Liked artists get more radios. Songs of an artist whose songs are nearly all skipped stay out of 3 sets in 4, and hidden songs of all. To know the artists, a set needs the metadata request that the voice needs too; without the
   voice it is only made when there is an artist to leave out or a trait to go by, and for a trait alone the set waits half a second at most.
 - **The page What the DJ learned** lists what the scores say, with the songs each rests on. The listener can have more or less of each, say that they have no preference, have it forgotten, or add an artist themselves. That goes before the scores and does not fade. It also lists the songs that the DJ no longer picks, and a tap on one lets the DJ pick it again. An artist that is left out plays only in a request for that artist, also when Spotify is slow to say whose songs they are: the set then waits. A set that is ready is picked anew, but one that is in the queue already plays. Likes and unlikes alone never leave an artist out. "Forget everything" erases the file and all that was said.
@@ -2113,6 +2175,9 @@ neither does a song from the listener's queue. The DJ's songs come in sets, most
 
 - **The next set is made ahead** (`SGDJShow.m`): 10 s after a set begins, the DJ picks the songs of the next one and records its introduction, or at once when under three songs are left. Never more than one set is
   ahead, and none is made while the music is paused or something else plays. So a set can have been made in vain; its songs can then play later.
+- **The songs are chosen last** (`choose:` in `SGDJShow.m` and `VitrineDJ.x`): just before the set goes in the queue or plays, its songs but the first are drawn once more from those that were looked at 10 s into the set before, by what the listener did since, and without those that came in another way meanwhile. That is done when more than seven were looked at. The first one
+  stays, as the introduction names it. This is arithmetic on songs that are at hand: nothing is requested and nothing waits, also when the listener skips to the end. The singing times are asked for all the songs that can come, in the one request as before. No list shows
+  the set before that, so none shows a wrong one. A set that was asked for, an album, and one of unlike songs stay as they were picked. When the queue does not take the set, the same songs go in at the next try.
 - **It is used** by what comes first. When under three songs are left it goes in the queue. When the listener asks for another set with the DJ button it plays at once. When
   the session has run out it starts by itself.
 - **It is thrown away** after a request, with another account or other Song match settings, when one of its songs was played meanwhile, and when something else plays. With another language only the introduction is recorded again.
@@ -2662,6 +2727,11 @@ The main page (`modSettingsPage` in App/ModSettings.x) groups its rows under hea
 | Advanced | API keys, Labs, All flags |
 | More | Listening stats, About |
 
+A modal is only for what needs an answer. A pick of one of a few is a menu at the row or control (`SGRowMenu`,
+Shared/SGRowMenu.h, for a whole row). Words that only inform are a popover (`SGShowInfo`; `SGExplainRow` for a row whose tap
+only explains). What a tap came to is a note that goes by itself (`SGShowToast`). The translator's API key is a sheet with a
+page of its own. The launch notices stay alerts.
+
 Above them, with no heading, come warnings when there are any: a signature under which the lock screen cannot open
 Spotify (`SGSigningWarningRow`), another Spotify mod injected too (EeveeSpotify), an unsupported Spotify version, an install without the IPA
 build's app changes, or files left behind by Chroma, another mod (`SGEnvironmentWarningRows`).
@@ -2750,7 +2820,7 @@ long titles, the rainbow and the ring of a waiting download). The redesign has t
 place of 20) and Keep the Friday ring turning on Home (`spotifyglass.redesign.home.fridayRing`). Reduce Motion stops them all, and what lies under the open player stands still whatever they say. A speed change that can be seen gets such a switch.
 
 Redesigned UI, the main page's
-first row, is the one switch between the two looks (see Layers): it glows (Settings/SGGlowSwitch), its ⓘ says what
+first row, is the one switch between the two looks (see Layers): it glows while on and is a plain grey rim while off (Settings/SGGlowSwitch), its ⓘ says what
 it changes, and flipping it counts in the restart bar. The pages show only what the stored look has: a page opened
 after flipping the switch already shows what the restart will bring, and the main page swaps one look's
 Home, Library, Albums and Artists, and Playlists or Search, for the other's as it is flipped. Tab bar: the tab editor of the stored look, each with
@@ -2934,11 +3004,11 @@ Settings language, under Look on the main page of Mod Settings, picks the langua
 The choice is stored under `spotifyglass.language` (`SGKeyLanguage`) as a language code (`en` for English). With nothing
 stored the page shows Automatic (picking Automatic removes the key), which follows the language Spotify itself is shown in: the first of `NSBundle.mainBundle.preferredLocalizations`,
 and English when there is no translation for that language. A regional form uses its language's translation
-(`fr-CA` uses `fr`), except Chinese, where only `zh-Hans` matches and every other form gets English, as there is no table in the
-traditional script. The language is read once, at the first text
+(`fr-CA` uses `fr`), except Chinese, where `zh-Hans` and `zh-Hant` each use their own table (including forms such as `zh-Hant-TW`);
+forms without an explicit script fall back to English. The language is read once, at the first text
 drawn, so a change needs a restart of Spotify and counts in the restart bar.
 
-The text in the code is English. There are twelve translations: `zh-Hans`, `nl`, `fr`, `de`, `it`, `ja`, `ko`,
+The text in the code is English. There are thirteen translations: `zh-Hans`, `zh-Hant`, `nl`, `fr`, `de`, `it`, `ja`, `ko`,
 `pl`, `pt-BR`, `es`, `ru` and `vi`. Each is a table compiled into the tweak, `Core/Languages/<code>.m` (with `_` for `-`
 in the file name), because the tweak ships no resource bundle. A language model wrote them and no speaker has checked
 them. The page says so.
